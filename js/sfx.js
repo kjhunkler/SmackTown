@@ -16,7 +16,7 @@ const BIG = new Set(['ko', 'boss', 'bosssig', 'bossdown', 'gameover', 'runend', 
 const CROWD = { telegraph: .19, strike: .095, foefire: .13, enemyko: .11, burn: .12, heart: .13, augment: .18 };
 // The dedicated simulation event supplies the actual sound in each case.
 const CAST_EVENTS = new Set(['shockwave', 'gale', 'mend', 'bird', 'troop']);
-const CHARGE_SOUND_START = .30; // fraction of a normal charge, before overcharge
+const CHARGE_SOUND_START = .05; // fraction of a normal charge, before overcharge
 
 function chargeProgress(fighter) {
   if (fighter.state !== 'charge' || fighter.dead || fighter.parked) return 0;

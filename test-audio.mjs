@@ -85,15 +85,15 @@ let chimes = 0;
 SFX.synth = { ac, waves: {}, lane: node, voice: () => ({ note() { chimes++; } }) };
 for (const { id } of WEAPONS) {
   const span = weaponChargeTime(id);
-  const fighter = { id: 'p', x: 0, weapon: id, state: 'charge', stateT: span * .2999 };
+  const fighter = { id: 'p', x: 0, weapon: id, state: 'charge', stateT: span * .0499 };
   SFX.syncCharges([fighter]);
-  assert.equal(running, 0, id + ' stays silent below 30%');
+  assert.equal(running, 0, id + ' stays silent below 5%');
   SFX.syncCharges([{ ...fighter, state: 'attack' }]);
   assert.equal(SFX.charges.size, 0, 'a quick release skips the wind-up sound');
-  fighter.stateT = span * .30;
+  fighter.stateT = span * .05;
   SFX.syncCharges([fighter]);
   const voice = SFX.charges.get('p');
-  assert.ok(running > 0 && voice.body.value > 0, id + ' starts its wind-up sound at 30%');
+  assert.ok(running > 0 && voice.body.value > 0, id + ' starts its wind-up sound at 5%');
   SFX.event({ e: 'burn', vic: 'p' });
   SFX.syncCharges([fighter]);
   assert.equal(SFX.charges.get('p'), voice, 'a continuing hold keeps the same voice');
@@ -107,7 +107,7 @@ for (const { id } of WEAPONS) {
     SFX.syncCharges([fighter]);
     assert.equal(chimes, once, 'the threshold rings once per hold');
   }
-  fighter.stateT = span * .29;
+  fighter.stateT = span * .049;
   SFX.syncCharges([fighter]);
   assert.equal(running, 0, 'a correction below the threshold silences the voice');
   fighter.stateT = span * .6;

@@ -877,9 +877,8 @@ const BOMB_FUSE = 1.35, BOMB_GRAVITY = 1200;
 // check by owner id, not by any grace timer, so self-pops were never a risk.
 // The fuse (BOMB_FUSE/ttl) still stands as the fallback if nothing is touched.
 // An uncharged bomb barely has a blast at all — charging it up is what makes
-// it dangerous. Fully charged, the blast radius is 150% of half a character's
-// height (F_H below); the uncharged floor is double its old starting radius.
-const BOMB_RADIUS0 = 16, BOMB_RADIUS1 = (F_H / 2) * 1.5;
+// it dangerous. Charged blasts reach farther, with a softer outer edge.
+const BOMB_RADIUS0 = 16, BOMB_RADIUS1 = 58;
 // A spiked bomb (thrown down while standing) reflects off the ground once
 // instead of settling flat, so it lands close and hops a little.
 const BOMB_BOUNCE_MIN = 60, BOMB_BOUNCE_REST = .35, BOMB_BOUNCE_CAP = 180;
@@ -906,7 +905,7 @@ export function bombLaunch(x, y, facing, aimX, aimY, grounded, charge) {
 // Small and forgettable uncharged; charging up trades that spam away for a
 // bomb that actually hurts.
 const BOMB_DMG0 = 4, BOMB_DMG1 = 45;
-const BOMB_KB0 = 350, BOMB_KB1 = 1100;
+const BOMB_KB0 = 120, BOMB_KB1 = 260;
 // In co-op only, a landed (unblocked) bash turns its victim into a body-slam
 // hazard for the rest of their flight: creeps they collide with while this
 // window is live take a hit too. PvP victims do not gain a hitbox. Piggybacks
@@ -2009,7 +2008,7 @@ export class Game {
       ...launch,
       r: 13, bombR: BOMB_RADIUS0 + (BOMB_RADIUS1 - BOMB_RADIUS0) * k,
       dmg: BOMB_DMG0 + (BOMB_DMG1 - BOMB_DMG0) * k,
-      kb: BOMB_KB0 + (BOMB_KB1 - BOMB_KB0) * k, ks: 18,
+      kb: BOMB_KB0 + (BOMB_KB1 - BOMB_KB0) * k, ks: 4,
     });
   }
 
@@ -2026,7 +2025,7 @@ export class Game {
       x: f.x, y: f.y, vx: 0, vy: 0, grav: BOMB_GRAVITY, ttl: BOMB_FUSE, bounce: 0,
       r: 13, bombR: BOMB_RADIUS0 + (BOMB_RADIUS1 - BOMB_RADIUS0) * k,
       dmg: BOMB_DMG0 + (BOMB_DMG1 - BOMB_DMG0) * k,
-      kb: BOMB_KB0 + (BOMB_KB1 - BOMB_KB0) * k, ks: 18,
+      kb: BOMB_KB0 + (BOMB_KB1 - BOMB_KB0) * k, ks: 4,
     });
   }
 
@@ -3105,7 +3104,13 @@ export class Game {
     const att = this.fighters.find(f => f.id === pr.owner);
     if (!att) return;
     const R = pr.bombR;
-    const spec = { dmg: pr.dmg, kb: pr.kb, ks: pr.ks };
+    // Distance to the target's surface keeps direct contacts strong, while
+    // damage tapers to 25% and launch falls even further at the outer edge.
+    const blastSpec = (distance, bodyRadius) => {
+      const edge = clamp((distance - bodyRadius) / R, 0, 1);
+      const strength = 1 - .75 * edge;
+      return { dmg: pr.dmg * strength, kb: pr.kb * strength, ks: pr.ks * strength, r: R };
+    };
     this.events.push({ e: 'bombboom', x: pr.x, y: pr.y, r: R });
     for (const o of this.fighters) {
       if (o.dead) continue;
@@ -3120,14 +3125,14 @@ export class Game {
         o.vy = Math.min(o.vy, -pr.kb * .62 * falloff);
         o.grounded = false; o.fastfall = false;
       } else if (!this._friendly(att.id, o.id) && o.invuln <= 0) {
-        this._applyHit(att, o, spec, deg(-55), dir, false);
+        this._applyHit(att, o, blastSpec(Math.hypot(dx, dy), F_W / 2), deg(-55), dir, false);
       }
     }
     for (const e of this.enemies) {
       if (e.hp <= 0 || (e.ally && this._friendly(att.id, e.ally))) continue;
       const dx = e.x - pr.x, dy = e.y - pr.y;
       if (Math.hypot(dx, dy) <= R + Math.max(e.hw, e.hh)) {
-        this._hitEnemy(att, e, spec, deg(-55), Math.sign(dx) || 1, false);
+        this._hitEnemy(att, e, blastSpec(Math.hypot(dx, dy), Math.max(e.hw, e.hh)), deg(-55), Math.sign(dx) || 1, false);
       }
     }
   }

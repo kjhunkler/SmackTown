@@ -27,7 +27,7 @@ const weak = weakGame.projectiles[0];
 check('a bomb swipe throws a bomb with no post-throw grace', weakThrower.atk === 'bomb' && weak.kind === 'bomb' && !weak.arm);
 check('a side throw starts perfectly horizontal, no added arc', weak.grav > 0 && weak.vx > 0 && weak.vy === 0);
 check('bombs use the heavier fall gravity', weak.grav === 1200);
-check('uncharged bombs have weaker knockback', weak.kb === 350);
+check('uncharged bombs have weaker knockback', weak.kb === 120);
 
 const strongGame = game();
 strongGame._startAttack(strongGame.fighters[0], { kind: 'swipe', dx: 1, dy: 0 }, false, 1);
@@ -35,8 +35,8 @@ const strong = strongGame.projectiles[0];
 check('charge no longer changes throw distance', strong.vx === weak.vx && strong.vy === weak.vy);
 check('charge increases damage and explosion radius', strong.dmg > weak.dmg && strong.bombR > weak.bombR);
 check('an uncharged bomb has a minimum radius double the old starting radius', weak.bombR === 16);
-check('a fully charged bomb blasts 150% of half a character height', strong.bombR === 48);
-check('fully charged bombs have much stronger knockback', strong.kb === 1100);
+check('a fully charged bomb blasts a slightly larger 58px radius', strong.bombR === 58);
+check('fully charged bombs have restrained base knockback', strong.kb === 260);
 check('snapshot carries the public explosion telegraph radius', strongGame.snapshot().p[0][8] === strong.bombR);
 
 // No telegraph box while charging a bomb — only the (private) trajectory
@@ -150,7 +150,7 @@ const dropped = dropGame.projectiles.find(p => p.kind === 'bomb');
 check('an interrupted bomb charge drops a bomb', dropGame.projectiles.length === projectilesBefore + 1 && !!dropped);
 check('the dropped bomb sits right where the wielder stood, with no throw arc',
   dropped.x === dropX && dropped.y === dropY && dropped.vx === 0 && dropped.vy === 0);
-const expectedR = 16 + (48 - 16) * 0.5;   // BOMB_RADIUS0 + (BOMB_RADIUS1 - BOMB_RADIUS0) * k
+const expectedR = 16 + (58 - 16) * 0.5;   // BOMB_RADIUS0 + (BOMB_RADIUS1 - BOMB_RADIUS0) * k
 check('the dropped bomb keeps the charge level it had reached', Math.abs(dropped.bombR - expectedR) < 0.01);
 check('getting hit still actually interrupts the charge', dropThrower.state === 'hitstun' && dropThrower.atk === null);
 check('a dropped bomb is flagged so player contact can\'t set it off', dropped.dropped === true);
@@ -166,6 +166,23 @@ check('a dropped bomb survives stepping too, still waiting on its fuse', dropped
 dropped.ttl = 0;
 dropGame._stepProjectiles();
 check('a dropped bomb still detonates once its fuse expires', dropped.boomed);
+
+// Compare fresh victims at the core, edge and outside, with strong buffs.
+function blastAt(distance, pct = 0) {
+  const g = game(), [a, b] = g.fighters;
+  g._startAttack(a, { kind: 'swipe', dx: 1, dy: 0 }, false, 1);
+  const p = g.projectiles[0];
+  a.st.kbMult = 2; a.st.dmgMult = 1.5;
+  b.x = p.x + distance; b.y = p.y; b.pct = pct; b.invuln = 0;
+  g._bombBoom(p);
+  return { damage: b.pct - pct, speed: Math.hypot(b.vx, b.vy) };
+}
+const core = blastAt(0), middle = blastAt(40), edge = blastAt(70), outside = blastAt(100);
+check('blast damage tapers from core to edge', core.damage > middle.damage && middle.damage > edge.damage && edge.damage > 0);
+check('blast knockback tapers from core to edge', core.speed > middle.speed && middle.speed > edge.speed);
+check('outside the blast takes no damage', outside.damage === 0);
+check('buffed full-charge blast at 0% has restrained launch speed', core.speed < 1500);
+check('high-percent opponents remain easier to launch', blastAt(150, 150).damage === 0 && blastAt(0, 150).speed > core.speed);
 
 console.log(`\n${n - fails}/${n} passed`);
 if (fails) process.exit(1);

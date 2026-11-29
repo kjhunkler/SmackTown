@@ -192,6 +192,7 @@ export class Renderer {
     this.flash = new Map();          // fighter id -> hit-flash time left
     this.squash = new Map();         // fighter id -> landing squash {t, a}
     this.auras = new Map();          // fighter id -> {kind, t} bubble/counter overlays
+    this.blasts = [];
     this.rings = [];                 // expanding shock rings {x,y,r0,r1,t,life,color,w}
     this.bolts = [];                 // boss signature: falling lightning flashes {x,y0,y1,t,life}
     this.beams = [];                 // boss signature: laser lane warn/fire bands {x0,x1,y,t,life,fire}
@@ -358,11 +359,14 @@ export class Renderer {
           this.burst(ev.x, ev.y, 12, spark, 320);
           break;
         }
-        case 'bombboom':
-          this.rings.push({ x: ev.x, y: ev.y, r0: 16, r1: ev.r || 100, t: 0, life: 0.34, color: '#ff5470', w: 8 });
-          this.burst(ev.x, ev.y, 28, '#ffb02e', 560);
-          this.shake = Math.max(this.shake, 12);
+        case 'bombboom': {
+          const r = ev.r || 58;
+          this.blasts.push({ x: ev.x, y: ev.y, r, t: 0, life: .48 });
+          this.rings.push({ x: ev.x, y: ev.y, r0: r * .2, r1: r, t: 0, life: .25, color: '#ffc46b', w: 3 });
+          this.burst(ev.x, ev.y, Math.round(8 + r / 5), '#ffb02e', r * 3);
+          this.shake = Math.max(this.shake, 3 + r / 15);
           break;
+        }
         case 'fizzle':
           // a release with nothing to give — a dry mana tank, or a rang
           // still out on its flight: a sad little puff and the reason why
@@ -690,8 +694,16 @@ export class Renderer {
         ctx.lineWidth = 4; ctx.setLineDash([12, 8]); ctx.lineDashOffset = -t * 55;
         ctx.beginPath(); ctx.arc(0, 0, blast, 0, 7); ctx.stroke();
         ctx.setLineDash([]);
-        ctx.fillStyle = '#202536';
+        // Forged shell, copper equator and a bright fuse socket.
+        const shell = ctx.createRadialGradient(-5, -6, 1, 0, 0, p.r || 13);
+        shell.addColorStop(0, '#75869b'); shell.addColorStop(.5, '#303d52');
+        shell.addColorStop(1, '#101724');
+        ctx.fillStyle = shell;
         ctx.beginPath(); ctx.arc(0, 0, p.r || 13, 0, 7); ctx.fill();
+        ctx.strokeStyle = '#dc9151'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.ellipse(0, 1, 12, 4, -.35, 0, Math.PI * 2); ctx.stroke();
+        ctx.fillStyle = '#f4ba6a'; ctx.fillRect(2, -14, 7, 5);
+        ctx.fillStyle = '#c9d9e8'; ctx.beginPath(); ctx.arc(-5, -6, 2, 0, 7); ctx.fill();
         ctx.strokeStyle = '#ffb02e'; ctx.lineWidth = 3;
         ctx.beginPath(); ctx.moveTo(5, -10); ctx.quadraticCurveTo(12, -20, 16, -13); ctx.stroke();
         ctx.fillStyle = '#ffd23e'; ctx.beginPath(); ctx.arc(16, -13, 3 + pulse * 2, 0, 7); ctx.fill();
@@ -830,6 +842,28 @@ export class Renderer {
       if (ev.t < ev.life) drawAbilityCast(ctx, ev, ev.t / ev.life);
     }
     this.casts = this.casts.filter(ev => ev.t < ev.life);
+    for (const blast of this.blasts) {
+      blast.t += dt;
+      const k = Math.min(1, blast.t / blast.life);
+      const radius = blast.r * Math.min(1, .35 + k * 4);
+      ctx.save(); ctx.translate(blast.x, blast.y);
+      ctx.globalAlpha = (1 - k) * .85;
+      const fire = ctx.createRadialGradient(0, 0, 0, 0, 0, radius);
+      fire.addColorStop(0, k < .25 ? '#fff6cf' : '#ffd06b');
+      fire.addColorStop(.35, '#ffaf32'); fire.addColorStop(.7, '#ed5929');
+      fire.addColorStop(1, 'rgba(105,47,42,0)');
+      ctx.fillStyle = fire;
+      ctx.beginPath(); ctx.arc(0, 0, radius, 0, 7); ctx.fill();
+      // Soft smoke petals replace the oversized uniform spark shower.
+      for (let i = 0; i < 7; i++) {
+        const a = i * Math.PI * 2 / 7;
+        ctx.fillStyle = `rgba(91,69,65,${k * .55})`;
+        ctx.beginPath(); ctx.arc(Math.cos(a) * radius * .65,
+          Math.sin(a) * radius * .65 - k * 12, radius * (.15 + k * .12), 0, 7); ctx.fill();
+      }
+      ctx.restore();
+    }
+    this.blasts = this.blasts.filter(b => b.t < b.life);
     for (const ring of this.rings) {
       ring.t += dt;
       const k = Math.min(1, ring.t / ring.life);
