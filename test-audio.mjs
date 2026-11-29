@@ -36,6 +36,19 @@ for (const { id } of WEAPONS) {
   const release = hear(game.events);
   assert.equal(release.length, 1, id + ' sounds once on release');
   signatures.add(JSON.stringify(release[0].notes));
+  assert.ok(release[0].notes.some(n => n[0] === 'air' && n[4] >= .30),
+    id + ' has an audible immediate release accent without charge');
+  const chargedGame = new Game([{ id: 'p', build: { weapon: id } }], 3, 'flatlands');
+  const chargedFighter = chargedGame.fighters[0];
+  chargedGame._startCharge(chargedFighter, { dx: 1, dy: 0 });
+  chargedFighter.stateT = weaponChargeTime(id);
+  chargedGame.events.length = 0;
+  chargedGame._releaseCharge(chargedFighter);
+  const chargedRelease = hear(chargedGame.events);
+  assert.equal(chargedRelease.length, 1, id + ' sounds once when fully charged');
+  assert.notDeepEqual(chargedRelease[0].notes, release[0].notes,
+    id + ' release gains weight with charge');
+
 
   if (id === 'boomerang' || id === 'bombs') {
     game.events.length = 0;

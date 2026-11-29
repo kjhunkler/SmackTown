@@ -1997,7 +1997,7 @@ export class Game {
     f.fastfall = false;
     f.dashT = ATTACKS.hthrust.active;
     f.hammerFlight = { hit: new Set(), by: f.id };
-    this.events.push({ e: 'hammerslam', id: f.id, x: f.x, y: f.y });
+    this.events.push({ e: 'hammerslam', id: f.id, x: f.x, y: f.y, chg: k });
   }
 
   _throwBomb(f, dx, dy, k) {

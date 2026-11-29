@@ -128,6 +128,16 @@ function enemy(v, action, kind) {
 
 export function playEffect(v, cue, ev = {}) {
   const power = Math.max(0, Math.min(2, ev.chg || 0));
+  // A dry, immediate release accent makes whiffs readable over the score.
+  // Keep the weapon's existing material/tail, with more weight for a hold.
+  const release = cue in COMBO || ['nspin', 'rang', 'fsmash', 'usmash',
+    'dsmash', 'dair', 'slash', 'thrust', 'sweep', 'mcast', 'bash',
+    'hammerslam', 'bomb'].includes(cue);
+  if (release) {
+    v.air(850, 3600 + power * 800, .09 + power * .035,
+      .30 + power * .10, { attack: .002, q: 1.1 });
+    if (power > 0) thump(v, 47 - power * 6, power * .16, .12 + power * .06);
+  }
   if (cue in COMBO) {
     const pitch = COMBO[cue];
     v.air(480, 2200, .10, .22, { q: 1.3 });
