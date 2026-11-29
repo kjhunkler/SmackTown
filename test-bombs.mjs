@@ -168,11 +168,11 @@ dropGame._stepProjectiles();
 check('a dropped bomb still detonates once its fuse expires', dropped.boomed);
 
 // Compare fresh victims at the core, edge and outside, with strong buffs.
-function blastAt(distance, pct = 0) {
+function blastAt(distance, pct = 0, buffed = true, charge = 1) {
   const g = game(), [a, b] = g.fighters;
-  g._startAttack(a, { kind: 'swipe', dx: 1, dy: 0 }, false, 1);
+  g._startAttack(a, { kind: 'swipe', dx: 1, dy: 0 }, false, charge);
   const p = g.projectiles[0];
-  a.st.kbMult = 2; a.st.dmgMult = 1.5;
+  if (buffed) { a.st.kbMult = 2; a.st.dmgMult = 1.5; }
   b.x = p.x + distance; b.y = p.y; b.pct = pct; b.invuln = 0;
   g._bombBoom(p);
   return { damage: b.pct - pct, speed: Math.hypot(b.vx, b.vy) };
@@ -183,6 +183,13 @@ check('blast knockback tapers from core to edge', core.speed > middle.speed && m
 check('outside the blast takes no damage', outside.damage === 0);
 check('buffed full-charge blast at 0% has restrained launch speed', core.speed < 1500);
 check('high-percent opponents remain easier to launch', blastAt(150, 150).damage === 0 && blastAt(0, 150).speed > core.speed);
+
+const fresh = blastAt(0, 0, false), wounded = blastAt(0, 150, false);
+check('unbuffed charged bomb launches 150% victims decisively', wounded.speed > 1600 && wounded.speed > fresh.speed * 3);
+check('a mostly charged bomb still launches above 150%', blastAt(0, 160, false, .8).speed > 1200);
+check('finisher scaling preserves edge falloff', blastAt(70, 150, false).speed < wounded.speed * .5);
+check('percent scaling does not increase damage', wounded.damage === fresh.damage);
+console.log('Unbuffed full-charge launch speed:', { fresh: fresh.speed, at150: wounded.speed });
 
 console.log(`\n${n - fails}/${n} passed`);
 if (fails) process.exit(1);

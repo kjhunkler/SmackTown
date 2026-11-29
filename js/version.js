@@ -1,1 +1,1 @@
-self.SMACKTOWN_VERSION = 'v252';
+self.SMACKTOWN_VERSION = 'v253';

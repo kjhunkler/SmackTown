@@ -694,14 +694,12 @@ export class Renderer {
         ctx.lineWidth = 4; ctx.setLineDash([12, 8]); ctx.lineDashOffset = -t * 55;
         ctx.beginPath(); ctx.arc(0, 0, blast, 0, 7); ctx.stroke();
         ctx.setLineDash([]);
-        // Forged shell, copper equator and a bright fuse socket.
+        // Forged shell and a bright fuse socket.
         const shell = ctx.createRadialGradient(-5, -6, 1, 0, 0, p.r || 13);
         shell.addColorStop(0, '#75869b'); shell.addColorStop(.5, '#303d52');
         shell.addColorStop(1, '#101724');
         ctx.fillStyle = shell;
         ctx.beginPath(); ctx.arc(0, 0, p.r || 13, 0, 7); ctx.fill();
-        ctx.strokeStyle = '#dc9151'; ctx.lineWidth = 2;
-        ctx.beginPath(); ctx.ellipse(0, 1, 12, 4, -.35, 0, Math.PI * 2); ctx.stroke();
         ctx.fillStyle = '#f4ba6a'; ctx.fillRect(2, -14, 7, 5);
         ctx.fillStyle = '#c9d9e8'; ctx.beginPath(); ctx.arc(-5, -6, 2, 0, 7); ctx.fill();
         ctx.strokeStyle = '#ffb02e'; ctx.lineWidth = 3;

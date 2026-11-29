@@ -3106,10 +3106,14 @@ export class Game {
     const R = pr.bombR;
     // Distance to the target's surface keeps direct contacts strong, while
     // damage tapers to 25% and launch falls even further at the outer edge.
-    const blastSpec = (distance, bodyRadius) => {
+    const blastSpec = (distance, bodyRadius, percent = 0) => {
       const edge = clamp((distance - bodyRadius) / R, 0, 1);
       const strength = 1 - .75 * edge;
-      return { dmg: pr.dmg * strength, kb: pr.kb * strength, ks: pr.ks * strength, r: R };
+      // Use pre-hit percent so a fresh target does not get the finisher
+      // boost from this bomb's own damage. At 150%, scaling is 2.5x.
+      const finisher = 1 + 1.5 * clamp(percent / 150, 0, 1);
+      return { dmg: pr.dmg * strength, kb: pr.kb * strength,
+        ks: pr.ks * strength * finisher, r: R };
     };
     this.events.push({ e: 'bombboom', x: pr.x, y: pr.y, r: R });
     for (const o of this.fighters) {
@@ -3125,7 +3129,7 @@ export class Game {
         o.vy = Math.min(o.vy, -pr.kb * .62 * falloff);
         o.grounded = false; o.fastfall = false;
       } else if (!this._friendly(att.id, o.id) && o.invuln <= 0) {
-        this._applyHit(att, o, blastSpec(Math.hypot(dx, dy), F_W / 2), deg(-55), dir, false);
+        this._applyHit(att, o, blastSpec(Math.hypot(dx, dy), F_W / 2, o.pct), deg(-55), dir, false);
       }
     }
     for (const e of this.enemies) {
