@@ -8,18 +8,18 @@ export const COLORS = [
 export const TOTAL_CREDITS = 1000;
 
 export const STATS = [
-  { id: 'power',   name: 'Power',   desc: '+5% damage & knockback per level',      cost: 80, max: 5 },
+  { id: 'power',   name: 'Power',   desc: '+4% damage and +3% knockback for ranks 1–2. Half gains after rank 2.',      cost: 80, max: 5 },
   { id: 'speed',   name: 'Speed',   desc: '+6% run speed per level',               cost: 80, max: 5 },
-  { id: 'defense', name: 'Defense', desc: '-6% knockback & -4% damage taken per level', cost: 80, max: 5 },
+  { id: 'defense', name: 'Defense', desc: '−4% knockback, −3% PvP damage taken and +12 expedition HP per rank. Half gains after rank 2.', cost: 80, max: 5 },
   { id: 'agility', name: 'Agility', desc: '+jump height & air control per level',  cost: 80, max: 5 },
 ];
 
 export const FLIGHT = { id: 'flight', name: 'Flight', level: 5, cost: 100, desc: 'Use your second midair jump to fly in any direction for 20 seconds.' };
 export const FOCUS_LEVEL = 2;
 export const TRAIT_FOCUS = {
-  power:   { name: 'Haymaker',    cost: 100, desc: 'Deal 14% more knockback.' },
+  power:   { name: 'Haymaker',    cost: 100, desc: 'Deal 8% more knockback.' },
   speed:   { name: 'Sprinter',    cost: 90,  desc: 'Run 12% faster.' },
-  defense: { name: 'Stone Guard', cost: 100, desc: 'Take 12% less damage.' },
+  defense: { name: 'Stone Guard', cost: 100, desc: 'Take 8% less damage.' },
   agility: { name: 'Air Step',    cost: 120, desc: 'Gain one extra midair jump.' },
 };
 
@@ -383,23 +383,25 @@ export function validName(name) {
 export function derivedStats(build) {
   const b = sanitizeBuild(build, MAX_BUILD_COST);
   const has = id => b.augments.includes(id);
+  const effectiveRanks = rank => Math.min(rank, 2) + Math.max(0, rank - 2) / 2;
+  const power = effectiveRanks(b.stats.power), defense = effectiveRanks(b.stats.defense);
   const glass = has('glasscannon');
-  const armor = (has('ironclad') ? 0.9 : 1) * (b.focuses.includes('defense') ? 0.88 : 1);
+  const armor = (has('ironclad') ? 0.9 : 1) * (b.focuses.includes('defense') ? 0.92 : 1);
   const flight = b.focuses.includes(FLIGHT.id);
   const jumpCount = 2 + (has('feather') ? 1 : 0) + (b.focuses.includes('agility') ? 1 : 0);
   return {
-    dmgMult:   (1 + 0.05 * b.stats.power) * (glass ? 1.2 : 1),
-    kbMult:    (1 + 0.05 * b.stats.power) * (glass ? 1.2 : 1) * (b.focuses.includes('power') ? 1.14 : 1),
+    dmgMult:   (1 + 0.04 * power) * (glass ? 1.2 : 1),
+    kbMult:    (1 + 0.03 * power) * (glass ? 1.2 : 1) * (b.focuses.includes('power') ? 1.08 : 1),
     speedMult: (1 + 0.06 * b.stats.speed) * (has('heavy') ? 0.95 : 1) * (b.focuses.includes('speed') ? 1.12 : 1),
-    kbTaken:   (1 - 0.06 * b.stats.defense) * (has('heavy') ? 0.85 : 1)
+    kbTaken:   (1 - 0.04 * defense) * (has('heavy') ? 0.85 : 1)
       * (has('feather') ? 1.08 : 1) * (glass ? 1.18 : 1),
-    dmgTaken:  (1 - 0.04 * b.stats.defense) * armor,
+    dmgTaken:  (1 - 0.03 * defense) * armor,
     creepDmgTaken: armor,
     jumpMult:  (1 + 0.05 * b.stats.agility) * (has('skyborn') ? 1.15 : 1),
     airMult:   1 + 0.08 * b.stats.agility,
     // Co-op health pool (unused by stock matches): Defense doubles as a
     // toughness stat, so a tank build carries more HP through an expedition.
-    maxHp:     100 + 25 * b.stats.defense,
+    maxHp:     100 + 12 * defense,
     flight,
     maxJumps:  flight ? Math.max(3, jumpCount) : jumpCount,
     cdMult:    has('quickhands') ? 0.8 : 1,

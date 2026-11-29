@@ -58,4 +58,44 @@ for (const stage of [0, 1, 2, 3]) {
   step(g,-1,8); step(restored,-1,8);
   assert.deepEqual(restored.snapshot().f,g.snapshot().f, 'handoff retains light attack movement');
 }
+// Drive real input edges: an early second tap used to expire before recovery.
+{
+  const {g, f} = setup(0);
+  const tap = { ...blankInput(), atk: {kind: 'tap', dx: 1, dy: 0} };
+  const swings = [];
+  for (let frame = 0; frame < 32; frame++) {
+    g.setInput(f.id, frame === 0 || frame === 5 ? tap : blankInput());
+    g.step();
+    for (const ev of g.events) if (ev.e === 'swing') swings.push([ev.atk, frame]);
+  }
+  assert.deepEqual(swings.map(([name]) => name), ['jab', 'cross']);
+  assert.ok(swings[1][1] <= 11, 'buffered cross links before a jab finishes recovering');
+}
+{
+  const {g, f} = setup(0);
+  g.updateBuild(f.id, { ...emptyBuild(), abilities: ['fireball'] });
+  g.setInput(f.id, { ...blankInput(), atk: {kind: 'tap', dx: 1, dy: 0} });
+  g.step();
+  g.setInput(f.id, { ...blankInput(), ab0: true });
+  g.step();
+  assert.equal(g.projectiles.length, 0, 'ability waits through the jab startup');
+  step(g, 0, 9);
+  assert.equal(f.atk, 'jab');
+  assert.equal(g.projectiles.filter(p => p.kind === 'fireball').length, 1, 'buffered cast fires in jab recovery');
+}
+{
+  const {g, f} = setup(0), other = g.fighters[1];
+  other.x = f.x + 40;
+  g.setInput(f.id, { ...blankInput(), atk: {kind: 'tap', dx: 0, dy: 0} });
+  for (let i = 0; i < 8 && !g.hitPauseTicks; i++) g.step();
+  assert.equal(g.hitPauseTicks, 2, 'a jab against a fresh target freezes two ticks');
+  const handoff = gameFromSnapshot(players, g.snapshot(), 3);
+  for (const sim of [g, handoff]) {
+    const fighter = sim.fighters[0], atContact = fighter.stateT;
+    step(sim, 0, 2);
+    assert.equal(fighter.stateT, atContact);
+    step(sim, 0);
+    assert.ok(fighter.stateT > atContact, 'host and successor resume on the same tick');
+  }
+}
 console.log('PASS light mobility: combo momentum, sustained dash, release braking, reduced steering, committed aim, heavy attacks, host handoff');

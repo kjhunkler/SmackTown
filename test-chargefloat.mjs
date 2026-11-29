@@ -16,7 +16,7 @@ function check(name, ok) {
 }
 const near = (a, b, eps = 2) => Math.abs(a - b) <= eps;
 
-const MAX_FALL = 920;                // mirrors game.js physics constants
+const MAX_FALL = 1080;                // mirrors game.js physics constants
 const build = weapon => ({ stats: { power: 0, speed: 0, defense: 0, agility: 0 }, weapon, abilities: [], augments: [] });
 const players = weapon => [
   { id: 'A', name: 'Alice', color: '#f00', build: build(weapon) },
@@ -46,13 +46,13 @@ const vyAt = (weapon, dx, dy, ticks = 26) => charging(weapon, dx, dy, ticks).f.v
 // --- 1. every configuration lands on its scaled terminal speed ---
 {
   check('shield charges with normal fall physics', near(vyAt('shield', 1, 0), MAX_FALL));
-  check('sword up-charge falls 60% slow (cap 460)', near(vyAt('sword', 0, -1), MAX_FALL * 0.4));
+  check('sword up-charge falls 60% slow', near(vyAt('sword', 0, -1), MAX_FALL * 0.4));
   check('sword side-charge falls 60% slow too', near(vyAt('sword', 1, 0), MAX_FALL * 0.4));
   check('sword down-charge falls 60% slow too', near(vyAt('sword', 0, 1), MAX_FALL * 0.4));
-  check('magic still hovers at 80% slow (cap 230)', near(vyAt('magic', 1, 0), MAX_FALL * 0.2));
+  check('magic still hovers at 80% slow', near(vyAt('magic', 1, 0), MAX_FALL * 0.2));
   check('rang side-charge keeps normal fall', near(vyAt('boomerang', 1, 0), MAX_FALL));
   check('rang up-charge keeps normal fall', near(vyAt('boomerang', 0, -1), MAX_FALL));
-  check('rang down-charge hangs 80% slow (cap 230)', near(vyAt('boomerang', 0, 1), MAX_FALL * 0.2));
+  check('rang down-charge hangs 80% slow', near(vyAt('boomerang', 0, 1), MAX_FALL * 0.2));
   check('hammer begins at a complete hover', vyAt('hammer', 1, 0, 3) < 60);
   check('hammer hover decays during a long hold', vyAt('hammer', 1, 0, 40) > 100);
   check('spear begins at a complete hover', vyAt('spear', 0, 1, 3) < 60);

@@ -466,8 +466,8 @@ export function hazardsAt(mapId, tickF) {
   });
 }
 
-const GRAV = 1950, MAX_FALL = 920, FASTFALL = 1750;   // GRAV cut 25% (was 2600) for tuning pass; MAX_FALL trimmed 20% (was 1150) — floatier drops, fast-fall unchanged
-const FALL_GRAV = 1.35;              // gravity multiplier on descent — rise unchanged, so jump heights hold
+const GRAV = 1950, MAX_FALL = 920, FASTFALL = 1750;
+const FIGHTER_FALL_CAP = 1080, FALL_GRAV = 1.8;
 const RUN = 380, AIR_ACCEL = 1450, GROUND_ACCEL = 3400, FRICTION = 3400;
 const TURN_ACCEL = 2.2;              // ground accel multiplier while reversing a run
 const CHARGE_FRICTION = 0.4;         // charging holds momentum: 40% of normal ground friction
@@ -479,8 +479,8 @@ const JUMP_V = 860, JUMP2_V = 780;
 // time — never in hitstun, so launch knockback keeps its exact physics.
 const JUMP_CUT = 0.45;               // fraction of the remaining rise kept on release
 const JUMP_CUT_GRACE = 0.08;         // liftoff seconds before a release can cut
-const APEX_GRAV = 0.62;              // gravity multiplier through the apex band (nudged back up — hang time trimmed slightly)
-const APEX_BAND = 165;               // |vy| below this counts as the apex (narrowed slightly — less hang time)
+const APEX_GRAV = 0.9;
+const APEX_BAND = 110;
 const JUMP_FF_LOCK = 0.1;            // brief window after a jump before fast fall can trigger
 const SPIKE_BOUNCE = 640;            // attacker's upward spring off a landed spike
 const AIR_RISE_CD = 1.1;             // min seconds between aerial up-smash lifts
@@ -655,7 +655,12 @@ const HEART_DROP_CHANCE = 0.10;
 const HEART_HEAL = 10;
 const HEART_AOE = 180;
 export const HEART_LIFE = 9;         // seconds a dropped heart lingers
-const HIT_PAUSE = 0.045;
+// Contacts freeze for whole simulation ticks. Give taps a short beat and
+// reserve the longer stop for launches. Simultaneous hits keep the longest.
+function impactPauseTicks(damage, launchSpeed) {
+  if (launchSpeed > 700) return 5;
+  return damage >= 8 ? 3 : 2;
+}
 const BUFFER = 0.15;                 // edge-input buffer window (s)
 
 // Ducking: hold down while grounded to squat behind a guard. Straight
@@ -684,12 +689,12 @@ const CRUSH_KB_TAKEN = 1.3;         // knockback penalty while crushed
 // 'tap: true' marks the bare tap kit (jab combo, dash attack, air spin) —
 // the Brawler augment keys off it.
 const ATTACKS = {
-  jab:    { dmg: 4,  kb: 130, ks: 9,  startup: .05, active: .09, rec: .12, rx: 52, ry: 26, ang: -10, tap: true },
+  jab:    { dmg: 4,  kb: 130, ks: 9,  link: true, startup: .033, active: .075, rec: .10, rx: 52, ry: 26, ang: -10, tap: true },
   // tap combo stages 2-4 (see COMBO_CHAIN): the cross reaches wider, the
   // knee pops steeply upward off a tall box, and the roundhouse is the
   // heavy sendoff — the biggest box, the slowest wind-up, smash knockback
-  cross:  { dmg: 5,  kb: 155, ks: 10, startup: .05, active: .08, rec: .13, rx: 62, ry: 22, ang: -18, tap: true },
-  knee:   { dmg: 6,  kb: 215, ks: 13, startup: .07, active: .09, rec: .15, rx: 44, ry: 44, ang: -72, tap: true },
+  cross:  { dmg: 5,  kb: 155, ks: 10, link: true, startup: .045, active: .08, rec: .11, rx: 62, ry: 22, ang: -18, tap: true },
+  knee:   { dmg: 6,  kb: 215, ks: 13, link: true, startup: .06, active: .09, rec: .14, rx: 44, ry: 44, ang: -72, tap: true },
   roundh: { dmg: 10, kb: 310, ks: 24, startup: .12, active: .10, rec: .28, rx: 72, ry: 36, ang: -35, tap: true },
   // dash attack: a tap thrown at run speed. Slides with your momentum and
   // launches up-forward for juggles, but carries the longest recovery of
@@ -1028,7 +1033,7 @@ const CHARGE_KB = 0.35;              // +35% knockback at full charge
 // run, same bar the momentum augment uses) — you need a genuine run-up.
 const DASH_ATK_MIN = 320;
 const WAVELAND_FRICTION = 0.3;       // waveland slide traction
-const LIGHT_ATK_STEER = 0.4;        // grounded light swings steer at 40% run acceleration
+const LIGHT_ATK_STEER = 0.65;       // retain aim while stepping into or out of a light swing
 
 // Tap combo: taps chain jab → cross → knee → roundhouse as long as each tap
 // lands inside the window (timed from the previous swing's start). Every
@@ -1037,6 +1042,14 @@ const LIGHT_ATK_STEER = 0.4;        // grounded light swings steer at 40% run ac
 // the fighter around. A dash attack opens the chain too. Getting hit, or
 // letting the window lapse, drops the combo back to the jab.
 const COMBO_CHAIN = ['jab', 'cross', 'knee', 'roundh'];
+// Extension of a light strike for the renderer, from the same move timing
+// as the hitbox. Reach at contact, then retract through recovery.
+export function lightExtension(name, time) {
+  const move = ATTACKS[name];
+  if (!move?.tap) return 0;
+  if (time < move.startup) return clamp(time / move.startup, 0, 1);
+  return 1 - clamp((time - move.startup - move.active) / move.rec, 0, 1);
+}
 const COMBO_WINDOW = 0.6;            // seconds from swing start to chain the next tap
 const COMBO_LUNGE = [0.35, 0.45, 0.55, 0.7];  // per-stage lunge, fraction of the sword's
 const COMBO_LUNGE_V = 0.8;           // taps climb a little less than weapon lunges
@@ -1092,7 +1105,7 @@ export class Game {
     this.won = false;              // the act-EXPEDITION_ACTS boss fell: Road Cleared
     this.beacon = null;            // extraction beacon {x, y, t, charge} or null
     this.endReason = null;         // co-op ending: 'cleared' | 'extracted' | 'wiped'
-    this.hitPause = 0;
+    this.hitPauseTicks = 0;
     this.rng = mulberry32(seed);
     this.teams = new Map();
     this.fighters = players.map((p, i) => this._spawnFighter(p, i));
@@ -1347,7 +1360,7 @@ export class Game {
     if (this.over) return;
     this.tick++;
     this.events.length = 0;
-    if (this.hitPause > 0) { this.hitPause -= TICK; return; }
+    if (this.hitPauseTicks > 0) { this.hitPauseTicks--; return; }
 
     for (const f of this.fighters) {
       if (f.dead) continue;
@@ -1537,8 +1550,12 @@ export class Game {
     const mayAct = canAct && f.state !== 'duck' && f.standT <= 0;
     if (mayAct && inp.chg && inp.chgArm) { this._startCharge(f, inp.chg); inp.chgArm = false; }
     else if (mayAct && inp.atk) { this._startAttack(f, inp.atk, duckAttack); inp.atk = null; }
-    if (mayAct && inp.ab0) { this._useAbility(f, 0); inp.ab0 = false; }
-    if (mayAct && inp.ab1) { this._useAbility(f, 1); inp.ab1 = false; }
+    // The opening three standing lights can link into a tap or an ability
+    // halfway through recovery. Finishers, duck jabs and heavies commit.
+    const move = inAttack ? ATTACKS[f.atk] : null;
+    const canLink = move?.link && !f.lowJab && f.stateT >= move.startup + move.active + move.rec / 2;
+    if ((mayAct || canLink) && inp.ab0) { this._useAbility(f, 0); inp.ab0 = false; }
+    if ((mayAct || canLink) && inp.ab1) { this._useAbility(f, 1); inp.ab1 = false; }
 
     // Dedicated aim follows the attack control even while moving. A swipe
     // release can carry a final aim change since the last simulation tick.
@@ -1574,7 +1591,11 @@ export class Game {
     if (inAttack) {
       const a = ATTACKS[f.atk];
       const total = a ? a.startup + a.active + a.rec : 0;
-      if (f.stateT >= total) {
+      if (canLink && inp.atk?.kind === 'tap') {
+        this._startAttack(f, inp.atk);
+        inp.atk = null;
+        inp.bufA = 0;
+      } else if (f.stateT >= total) {
         if (f.atk === 'hthrust' && f.hammerChainN < HAMMER_CHAIN_MAX) f.hammerChainT = HAMMER_CHAIN_WINDOW;
         f.state = f.grounded ? 'idle' : 'air'; f.atk = null; f.atkDir = null; f.lowJab = false; f.atkHit.clear(); f.chg = 0; f.atkSpd = 0;
       }
@@ -1617,7 +1638,8 @@ export class Game {
       // heavier gravity on the way down — off in hitstun/crush so launch
       // knockback keeps its exact physics, like the apex hang above
       const fall = !inHitstun && !inCrush && f.vy > 0 ? FALL_GRAV : 1;
-      const cap = (f.fastfall ? FASTFALL : MAX_FALL) * slow;
+      const fallCap = inHitstun || inCrush ? MAX_FALL : FIGHTER_FALL_CAP;
+      const cap = (f.fastfall ? FASTFALL : fallCap) * slow;
       const next = f.vy + GRAV * slow * apex * fall * TICK;
       // a negative float's cap limits how fast it may RISE, not fall
       f.vy = slow < 0 ? Math.max(cap, next) : Math.min(cap, next);
@@ -2846,7 +2868,7 @@ export class Game {
         vic.guard -= raw;
       }
       if (vic.guard <= 0) this._crushGuard(vic);
-      this.hitPause = Math.min(0.12, HIT_PAUSE + dmg * 0.004);
+      this.hitPauseTicks = Math.max(this.hitPauseTicks, impactPauseTicks(dmg, kb));
       this.events.push({ e: 'block', x: vic.x, y: vic.y - F_H / 2 + DUCK_H / 2, vic: vic.id });
       this.events.push({
         e: 'hit', x: vic.x, y: vic.y, dmg: Math.round(dmg),
@@ -2943,7 +2965,7 @@ export class Game {
       }
     }
 
-    this.hitPause = Math.min(0.12, HIT_PAUSE + dmg * 0.004);
+    this.hitPauseTicks = Math.max(this.hitPauseTicks, impactPauseTicks(dmg, kb));
     this.events.push({
       e: 'hit', x: vic.x, y: vic.y, dmg: Math.round(dmg),
       heavy: kb > 700, spike, vic: vic.id, att: att.id,
@@ -4309,7 +4331,7 @@ export class Game {
     if (e.vy < 0) e.grounded = false;
     // vampiric bites heal the striker — the only sustain out on the road
     if (att.st.augments.includes('vampiric')) att.hp = Math.min(att.maxHp, att.hp + dmg * 0.04);
-    this.hitPause = Math.min(0.12, HIT_PAUSE + dmg * 0.004);
+    this.hitPauseTicks = Math.max(this.hitPauseTicks, impactPauseTicks(dmg, kb));
     this.events.push({ e: 'hit', x: e.x, y: e.y, dmg: Math.round(dmg), heavy: kb > 700, vic: 'e' + e.eid, att: att.id });
     // shield bash: light creeps get blasted aside and the wielder takes
     // their ground; the big ones (brute, bosses) barely budge, so the ram
@@ -4478,6 +4500,7 @@ export class Game {
     const inRange = entity => centerX == null || Math.abs(entity.x - centerX) <= radius;
     return {
       tk: this.tick,
+      ...(this.hitPauseTicks > 0 && { hitPauseTicks: this.hitPauseTicks }),
       over: this.over,
       win: this.winner ? this.winner.id : null,
       map: this.map,
@@ -4570,6 +4593,7 @@ export function gameFromSnapshot(players, snap, seed = 2) {
     if (snap.city.room === 'train') g.cityRun.reachedTrain = true;
   }
   g.tick = snap.tk || 0;
+  g.hitPauseTicks = snap.hitPauseTicks || 0;
   g.projectiles = anchorsFromSnapshot(snap.p);
   for (const p of g.projectiles) nextEid = Math.max(nextEid, p.eid + 1);
   g.runT = +snap.rt || 0;             // resume the difficulty ramp where it stood

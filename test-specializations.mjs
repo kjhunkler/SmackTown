@@ -30,6 +30,17 @@ for (const [id, focus] of Object.entries(TRAIT_FOCUS)) {
   const key = { power: 'kbMult', speed: 'speedMult', defense: 'dmgTaken', agility: 'maxJumps' }[id];
   assert.ok(id === 'defense' ? specialized[key] < base[key] : specialized[key] > base[key]);
 }
+// Buying a fifth rank costs as much as the first. Its combat benefit is
+// smaller, leaving room for a specialist augment to outperform a stat stack.
+{
+  const ranks = rank => derivedStats({ ...kit(), stats: { power: rank, defense: rank } });
+  const base = ranks(0), early = ranks(1), late = ranks(4), max = ranks(5);
+  for (const stat of ['dmgMult', 'kbMult', 'kbTaken', 'dmgTaken', 'maxHp']) {
+    const firstGain = early[stat] - base[stat], lastGain = max[stat] - late[stat];
+    assert.ok(Math.abs(lastGain / firstGain - .5) < .0001, stat);
+  }
+  assert.ok(max.kbTaken > derivedStats({ ...kit(), augments: ['heavy'] }).kbTaken);
+}
 const make = (id, map = 'flatlands') => {
   const g = new Game([{ id: 'A', build: kit(id) }, { id: 'B', build: kit() }], 42, map);
   const [a, b] = g.fighters;
@@ -42,7 +53,7 @@ const make = (id, map = 'flatlands') => {
   g.updateBuild(a.id, armor);
   const hp = a.hp;
   g._damageHp(a, 10, 'creep', true);
-  assert.ok(Math.abs((hp - a.hp) - 10 * .9 * .88) < .0001);
+  assert.ok(Math.abs((hp - a.hp) - 10 * .9 * .92) < .0001);
 }
 const cast = (id, setup = () => {}, map) => {
   const { g, a, b } = make(id, map);

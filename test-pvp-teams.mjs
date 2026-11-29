@@ -60,7 +60,8 @@ assert.equal(game._allyTarget({ x: 0, y: bot.y }, bot), enemy);
 const resumed = gameFromSnapshot(players, game.snapshot());
 assert.ok(resumed.fighters[0].isBot && resumed._friendly(bot.id, ally.id));
 resumed.fighters[2].dead = true;
-resumed.step();
+// Victory resolves on the first live simulation tick after impact pause.
+for (let i = 0; i <= game.hitPauseTicks; i++) resumed.step();
 assert.ok(resumed.over && resumed.teams.get(resumed.winner.id) === 'red');
 assert.equal(gameFromSnapshot(players, resumed.snapshot()).winner.id, resumed.winner.id);
 const draw = new Game(players);

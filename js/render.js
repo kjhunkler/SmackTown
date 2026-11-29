@@ -1,7 +1,7 @@
 // Canvas renderer: draws the stage, fighters, projectiles and juice
 // (particles, screen shake, KO bursts) from interpolated view state.
 
-import { MAPS, DEFAULT_MAP, platsAt, hazardsAt, expansePlats, expanseBiomeAt, bombLaunch, ENEMY_TYPES, BOSS_VARIANTS, BOSS_ATTACKS, HEART_LIFE } from './game.js';
+import { MAPS, DEFAULT_MAP, platsAt, hazardsAt, expansePlats, expanseBiomeAt, bombLaunch, lightExtension, ENEMY_TYPES, BOSS_VARIANTS, BOSS_ATTACKS, HEART_LIFE } from './game.js';
 import { ARENA_ART, arenaImage, drawArenaBackdrop, drawArenaStage } from './arena-art.js';
 import { drawCity } from './city-art.js';
 import { abilityColor, drawAbilityCast, drawBeacon, drawFireShot, drawHook, drawTrap } from './ability-art.js';
@@ -251,8 +251,8 @@ export class Renderer {
       switch (ev.e) {
         case 'hit':
           this.burst(ev.x, ev.y, ev.heavy ? 18 : 8, ev.heavy ? '#ffdd55' : '#ffffff', ev.heavy ? 420 : 220);
-          this.shake = Math.max(this.shake, ev.heavy ? 14 : 5);
-          this.flash.set(ev.vic, 0.16);
+          this.shake = Math.max(this.shake, ev.heavy ? 10 : 2);
+          this.flash.set(ev.vic, ev.heavy ? .15 : .075);
           this.dmgPops.push({
             x: ev.x + (Math.random() - 0.5) * 16, y: ev.y - F_H / 2 - 10,
             txt: String(ev.dmg), t: 0, life: ev.heavy ? 0.85 : 0.65,
@@ -4528,6 +4528,27 @@ export class Renderer {
       if (attacking) { // gritted mouth
         ctx.fillRect(ex - 6, ey + 10, 12, 3);
       }
+    }
+
+    // The glove, rising knee and sweeping boot trace the fighter's aim.
+    if (attacking && COMBO_TINTS[f.atk]) {
+      const reach = lightExtension(f.atk, f.stateT || 0);
+      const knee = f.atk === 'knee', kick = f.atk === 'roundh';
+      const length = knee ? 26 : kick ? 44 : f.atk === 'cross' ? 38 : 30;
+      const aim = f.aim;
+      const angle = aim && (aim.x || aim.y) ? Math.atan2(aim.y, aim.x) : Math.atan2(0, f.facing);
+      ctx.save();
+      ctx.translate(0, knee || kick ? 12 : 3);
+      ctx.rotate(angle);
+      const tip = 15 + reach * length;
+      const bend = (knee ? -18 : kick ? -9 : -3) * reach * (Math.cos(angle) >= 0 ? 1 : -1);
+      ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(10, 0); ctx.quadraticCurveTo(tip * .7, -bend / 2, tip, bend);
+      ctx.strokeStyle = '#243046'; ctx.lineWidth = kick || knee ? 10 : 7; ctx.stroke();
+      ctx.fillStyle = f.color; ctx.beginPath();
+      ctx.ellipse(tip, bend, kick ? 10 : 7, 6, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#243046'; ctx.lineWidth = 2; ctx.stroke();
+      ctx.restore();
     }
 
     // During charge the hammer is deliberately rendered after the body,
