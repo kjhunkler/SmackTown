@@ -266,11 +266,19 @@ function startPresence() {
   });
   presence.on('invite', inv => {
     if (!inv.code) return;
-    if (session) { UI.banner(`${inv.from.name} invited you — room ${inv.code}`, 'warn', 6000); return; }
+    if (session || (isEditingDesign() && builderReturn === 'results')) {
+      UI.banner(`${inv.from.name} invited you — room ${inv.code}`, 'warn', 6000);
+      return;
+    }
     if (net?.roomCode) {
       // Already in a different lobby: ask, don't yank.
       if (net.roomCode === inv.code) return;
       UI.banner(`⚔️ ${inv.from.name} challenged you! Tap to switch to room ${inv.code}`, 'good', 12000,
+        () => enterRoom(inv.code));
+      return;
+    }
+    if (isEditingDesign()) {
+      UI.banner(`⚔️ ${inv.from.name} invited you! Tap to join room ${inv.code}`, 'good', 12000,
         () => enterRoom(inv.code));
       return;
     }
@@ -327,7 +335,11 @@ function initLogin() {
 // ---------------- builder ----------------
 let builderWork = null;
 let builderFirstRun = false;
-let builderReturn = 'menu';        // 'menu' | 'lobby' | 'game' — where Save goes back to
+let builderReturn = 'menu';
+
+function isEditingDesign() {
+  return !$('#screen-builder').classList.contains('hidden') || !$('#screen-hat').classList.contains('hidden');
+}
 
 function openBuilder(firstRun = false, returnTo = 'menu') {
   builderFirstRun = firstRun;
@@ -343,6 +355,8 @@ function openBuilder(firstRun = false, returnTo = 'menu') {
     pve,
   };
   $('#screen-builder').classList.toggle('pve', pve);
+  $('.expedition-note').textContent = '🌌 Expedition run — choose any build up to 1000 CR. Your saved character is untouched.';
+  $('#builder-save').textContent = 'Save & Back';
   $('#builder-name').value = profile.name;
   $('#builder-name-error').classList.add('hidden');
   $('#loadout-name').value = selectedLoadout() || '';
@@ -361,10 +375,10 @@ for (const nav of document.querySelectorAll('.deck-nav')) {
   });
 }
 
-$('#builder-back').addEventListener('click', () => {
-  const original = builderWork.originalLoadout;
-  selectLoadout(loadLoadouts().some(loadout => loadout.name === original) ? original : null);
-  if (builderReturn === 'game' && session && !session.ended) {
+function leaveBuilder() {
+  if (builderReturn === 'results') {
+    UI.showScreen('results');
+  } else if (builderReturn === 'game' && session && !session.ended) {
     session.setBackgrounded(false);
     session.buildHud();
     UI.showScreen('game');
@@ -376,8 +390,18 @@ $('#builder-back').addEventListener('click', () => {
     UI.renderMenuCard(profile);
     UI.showScreen('menu');
     startPresence();
-    if (builderFirstRun && pendingJoinCode) { enterRoom(pendingJoinCode); pendingJoinCode = null; }
   }
+  if (builderFirstRun && pendingJoinCode) { enterRoom(pendingJoinCode); pendingJoinCode = null; }
+}
+
+function restoreBuilderLoadout() {
+  const original = builderWork.originalLoadout;
+  selectLoadout(loadLoadouts().some(loadout => loadout.name === original) ? original : null);
+}
+
+$('#builder-back').addEventListener('click', () => {
+  restoreBuilderLoadout();
+  leaveBuilder();
 });
 
 $('#builder-reset').addEventListener('click', () => {
@@ -401,25 +425,19 @@ $('#loadout-save').addEventListener('click', () => {
 });
 
 $('#builder-save').addEventListener('click', () => {
-  // Co-op run build: apply to my fighter within the 1000-CR cap, then straight
-  // back to the lobby. Never persisted to my profile or saved characters.
   if (builderWork.pve) {
-    if (!session || session.ended) { UI.showScreen('menu'); return; }
-    if (!session.applyRunBuild(builderWork.build)) {
+    if (builderReturn === 'results') {
+      // Explicitly save a copy when the run can no longer accept the build.
+      const name = uniqueLoadoutName('Expedition Build');
+      const res = saveLoadout(name, builderWork.color, builderWork.build, builderWork.hatId);
+      if (!res.ok) { UI.banner(res.error, 'bad'); return; }
+      restoreBuilderLoadout();
+      UI.banner(`Saved “${name}” to your characters.`, 'good');
+    } else if (!session?.applyRunBuild(builderWork.build)) {
       UI.banner('Builds are capped at 1000 CR!', 'bad');
       return;
     }
-    if (builderReturn === 'game') {
-      // Mid-run edit: wake the parked fighter and jump straight back in.
-      session.setBackgrounded(false);
-      session.buildHud();
-      UI.showScreen('game');
-      presence?.update();
-      return;
-    }
-    UI.renderLobbyCard(profile);
-    renderLobby();
-    UI.showScreen('lobby');
+    leaveBuilder();
     return;
   }
   const nameEl = $('#builder-name');
@@ -436,17 +454,12 @@ $('#builder-save').addEventListener('click', () => {
   const sel = selectedLoadout();
   if (sel) saveLoadout(sel, builderWork.color, builderWork.build, builderWork.hatId);   // edits stick to the character
   UI.renderMenuCard(profile);
-  if (builderReturn === 'lobby' && net?.roomCode) {
+  if (net?.roomCode) {
     net.updateProfile(profile);      // let the room see the new colors/build
-    renderLobby();
-    UI.showScreen('lobby');
-  } else {
-    UI.showScreen('menu');
-    startPresence();
   }
+  leaveBuilder();
   presence?.setProfile(profile);
   if (builderFirstRun) UI.banner(`Welcome to SmackTown, ${profile.name}!`, 'good');
-  if (builderFirstRun && pendingJoinCode) { enterRoom(pendingJoinCode); pendingJoinCode = null; }
 });
 
 $('#menu-builder').addEventListener('click', () => openBuilder());
@@ -897,8 +910,13 @@ function enterRoom(joinCode, startMode = null) {
       startExpedition();
       return;
     }
-    renderLobby();
-    UI.showScreen('lobby');
+    if (isEditingDesign()) {
+      builderReturn = 'lobby';
+      UI.banner(`Joined room ${net.roomCode}. Finish editing to open the lobby.`, 'good', 6000);
+    } else {
+      renderLobby();
+      UI.showScreen('lobby');
+    }
     presence?.update();               // advertise the joinable room
     if (pendingInvite && net.isHost) {
       presence?.invite(pendingInvite.id, net.roomCode);
@@ -922,8 +940,13 @@ function enterRoom(joinCode, startMode = null) {
       startExpedition();
       return;
     }
-    UI.showScreen('menu');
-    menuError(text);
+    if (isEditingDesign()) {
+      if (builderReturn === 'lobby') builderReturn = 'menu';
+      UI.banner(text, 'bad');
+    } else {
+      UI.showScreen('menu');
+      menuError(text);
+    }
     presence?.update();
   });
   net.on('banner', (text, kind) => UI.banner(text, kind));
@@ -1252,13 +1275,19 @@ class Session {
     renderer.setMap(this.map);
     renderer.expanseSeed = this.seed >>> 0;      // deterministic endless world
     const me = this.meta.get(this.myId);
-    UI.showScreen('game');
+    const editing = isEditingDesign();
+    if (!editing) UI.showScreen('game');
     this.buildHud();
     $('#game-credits').classList.toggle('hidden', !this.coop);
     $('#game-edit').classList.toggle('hidden', !this.coop);
     UI.setupAbilityButtons(sanitizeBuild(me.build));
-    touch.setEnabled(true);
     this.running = true;
+    if (editing) {
+      builderReturn = net?.roomCode ? 'lobby' : 'game';
+      this.setBackgrounded(true);
+    } else {
+      touch.setEnabled(true);
+    }
     this.lastT = performance.now();
     if (this.map === 'nightcity') UI.banner('Last Train · Head right from Lantern Market', 'good', 3000);
 
@@ -1994,7 +2023,8 @@ class Session {
       defeats: mine.score?.ko || 0, elites: mine.score?.elite || 0, credits: earnedCredits(mine.score),
     } : null;
     for (const pid of [...this.trying.keys()]) this.endTry(pid);
-    setTimeout(() => {
+    const finishSession = () => {
+      if (session !== this) return;
       this.stop();
       const summary = $('#results-expedition');
       summary.classList.toggle('hidden', !runSummary);
@@ -2002,7 +2032,16 @@ class Session {
       UI.renderResults(this.players, winnerId, finalFighters, { myId: this.myId, onCopy: copyCharacter, coop: this.coop, outcome, city: !!city });
       $('#results-again').textContent = this.mode === 'solo' ? 'Rematch' : 'Back to Lobby';
       $('#results-again').dataset.map = this.map;
-      UI.showScreen('results');
+      if (isEditingDesign()) {
+        builderReturn = 'results';
+        if (builderWork.pve) {
+          $('.expedition-note').textContent = 'The expedition ended. You can save this build to your characters.';
+          $('#builder-save').textContent = 'Save Build & View Results';
+        }
+        UI.banner('The match ended. Finish editing to view results.', 'good', 6000);
+      } else {
+        UI.showScreen('results');
+      }
       session = null;
       presence?.update();
       if (net) {
@@ -2013,7 +2052,9 @@ class Session {
           net._broadcastRoster();
         }
       }
-    }, 1600);
+    };
+    if (isEditingDesign()) finishSession();
+    else setTimeout(finishSession, 1600);
   }
 }
 
