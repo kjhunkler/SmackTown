@@ -1,0 +1,15 @@
+{
+  "name": "smacktown-online",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "esbuild client.js --bundle --format=esm --minify --outfile=dist/client.js"
+  },
+  "dependencies": {
+    "oidc-client-ts": "3.5.0",
+    "spacetimedb": "2.15.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}

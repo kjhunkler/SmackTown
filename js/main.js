@@ -9,6 +9,7 @@ import {
 import { Net } from './net.js';
 import { hasOpposingTeams } from './pvp.js';
 import { Presence } from './presence.js';
+import { onlineConfig } from './online-config.js';
 import { CITY_ROOMS, showMarketExit } from './city.js';
 import { Game, gameFromSnapshot, anchorsFromSnapshot, restoreFighter, interpolateEnemyRows, packEnemyDelta, unpackEnemyDelta, blankInput, TICK, SNAP_RATE, MAPS, NEW_MAP_IDS, DEFAULT_MAP, tallyMapVotes, expanseBiomeAt, platsAt, HEART_LIFE, EXPEDITION_ACTS } from './game.js';
 import { TouchInput } from './input.js';
@@ -203,7 +204,11 @@ document.addEventListener('contextmenu', e => {
 // invite deep link: opening ?join=CODE drops you into that room directly
 const urlJoin = new URLSearchParams(location.search).get('join');
 let pendingJoinCode = urlJoin && /^[A-Za-z]{4}$/.test(urlJoin) ? urlJoin.toUpperCase() : null;
-if (urlJoin) history.replaceState(null, '', location.pathname); // don't re-join on refresh
+if (urlJoin) {
+  const cleanUrl = new URL(location.href);
+  cleanUrl.searchParams.delete('join');
+  history.replaceState(history.state, '', cleanUrl.href);
+}
 
 seedDefaultCharacters();   // brand-new players start with a roster, not a blank slate
 profile = loadProfile();
@@ -256,8 +261,16 @@ function presenceState() {
 }
 
 function startPresence() {
+  if (onlineConfig.database) {
+    if (profile) presence?.setProfile(profile);
+    return;
+  }
   if (presence || !profile) return;
-  presence = new Presence(profile, presenceState);
+  bindPresence(new Presence(profile, presenceState));
+}
+
+function bindPresence(transport) {
+  presence = transport;
   presence.on('roster', refreshOnline);
   presence.on('hats', list => {
     // Only paint if the Town Hats tab is actually on screen.
@@ -277,7 +290,7 @@ function startPresence() {
         () => enterRoom(inv.code));
       return;
     }
-    if (isEditingDesign()) {
+    if (inv.confirm || isEditingDesign()) {
       UI.banner(`⚔️ ${inv.from.name} invited you! Tap to join room ${inv.code}`, 'good', 12000,
         () => enterRoom(inv.code));
       return;
@@ -297,8 +310,7 @@ function refreshOnline() {
     onJoin: e => enterRoom(e.code),
     onInvite: e => {
       if (net?.roomCode) {
-        presence.invite(e.id, net.roomCode);
-        UI.banner(`Challenge sent to ${e.name}!`, 'good');
+        void sendTownInvite(e, net.roomCode, 'Challenge');
       } else {
         // No room yet: open one, then ping them once the code exists.
         pendingInvite = { id: e.id, name: e.name };
@@ -307,6 +319,48 @@ function refreshOnline() {
     },
   });
   if (net?.roomCode && !$('#screen-lobby').classList.contains('hidden')) renderLobbyInvites();
+}
+
+async function sendTownInvite(fighter, code, label) {
+  try {
+    await presence.invite(fighter.id, code);
+    UI.banner(`${label} sent to ${fighter.name}!`, 'good');
+  } catch {
+    UI.banner(`Could not reach ${fighter.name}. Try another invite.`, 'warn');
+  }
+}
+
+async function initDatabasePresence() {
+  if (!onlineConfig.database) return;
+  const accountPanels = document.querySelectorAll('[data-account]');
+  const showAccount = ({ email, message, busy, canSignOut }) => {
+    for (const panel of accountPanels) {
+      panel.classList.toggle('hidden', !onlineConfig.authClient);
+      const action = panel.querySelector('[data-account-action]');
+      action.textContent = canSignOut ? 'Sign out' : 'Create account / Sign in';
+      action.disabled = busy;
+      panel.querySelector('[data-account-status]').textContent = email ? `Signed in as ${email}` : message;
+    }
+  };
+  showAccount({ busy: true, message: 'Checking your account…' });
+  try {
+    const { DatabasePresence } = await import('../spacetime/dist/client.js');
+    const transport = new DatabasePresence(onlineConfig, presenceState);
+    transport.on('account', showAccount);
+    showAccount(transport.account);
+    for (const panel of accountPanels) {
+      panel.querySelector('[data-account-action]').addEventListener('click', () => {
+        if (transport.account.canSignOut) void transport.signOut();
+        else void transport.signIn();
+      });
+    }
+    transport.setProfile(profile);
+    bindPresence(transport);
+  } catch {
+    showAccount({ busy: true, message: 'Accounts are unavailable. Reload when you’re online.' });
+    $('#menu-online-empty').textContent = 'Online fighters are unavailable.';
+    $('#lobby-online-empty').textContent = 'Online fighters are unavailable.';
+  }
 }
 
 // ---------------- login (first run) ----------------
@@ -919,8 +973,7 @@ function enterRoom(joinCode, startMode = null) {
     }
     presence?.update();               // advertise the joinable room
     if (pendingInvite && net.isHost) {
-      presence?.invite(pendingInvite.id, net.roomCode);
-      UI.banner(`Challenge sent to ${pendingInvite.name}!`, 'good');
+      void sendTownInvite(pendingInvite, net.roomCode, 'Challenge');
       pendingInvite = null;
     }
   });
@@ -1055,8 +1108,7 @@ function renderLobbyInvites() {
     root: 'lobby',
     inviteOnly: true,
     onInvite: e => {
-      presence.invite(e.id, currentRoom);
-      UI.banner(`Invite sent to ${e.name}!`, 'good');
+      void sendTownInvite(e, currentRoom, 'Invite');
     },
   });
 }
@@ -2164,6 +2216,10 @@ $('#results-menu').addEventListener('click', () => {
 // Leaving the page: tell peers instead of ghosting them.
 addEventListener('pagehide', () => { voice?.destroy(); net?.leave(); presence?.stop(); });
 addEventListener('pageshow', e => { if (e.persisted) presence?.start(); });
+void initDatabasePresence();
 
-// Debug/testing handle (read-only peek at live state).
-window.__smack = () => ({ session, net, profile, presence });
+// Keep the authenticated database connection out of the debug handle.
+window.__smack = () => ({
+  session, net, profile,
+  presence: onlineConfig.database && presence ? { ready: presence.ready, roster: presence.list() } : presence,
+});

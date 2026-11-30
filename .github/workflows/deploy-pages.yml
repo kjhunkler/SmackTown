@@ -22,10 +22,37 @@ jobs:
         uses: actions/checkout@v4
       - name: Configure Pages
         uses: actions/configure-pages@v5
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: spacetime/package-lock.json
+      - name: Build online client
+        run: |
+          npm --prefix spacetime ci
+          npm --prefix spacetime run build
+      - name: Stage site
+        env:
+          SMACKTOWN_SPACETIME_DB: ${{ vars.SMACKTOWN_SPACETIME_DB || 'smacktown-arena-online' }}
+          SMACKTOWN_AUTH_CLIENT: ${{ vars.SMACKTOWN_AUTH_CLIENT || 'client_0356KfFzpsQP8BvW3dnFyj' }}
+        run: |
+          mkdir -p site/spacetime/dist
+          cp -R art css fonts icons js music vendor CNAME index.html manifest.webmanifest sw.js site/
+          cp spacetime/dist/client.js site/spacetime/dist/
+          node --input-type=module <<'JS'
+          import { writeFileSync } from 'node:fs';
+          const config = {
+            server: 'https://maincloud.spacetimedb.com',
+            database: process.env.SMACKTOWN_SPACETIME_DB,
+            authClient: process.env.SMACKTOWN_AUTH_CLIENT === 'off' ? '' : process.env.SMACKTOWN_AUTH_CLIENT,
+          };
+          writeFileSync('site/js/online-config.js', 'export const onlineConfig = ' + JSON.stringify(config) + '\n');
+          JS
       - name: Upload site files
         uses: actions/upload-pages-artifact@v3
         with:
-          path: .
+          path: site
 
   deploy:
     environment:

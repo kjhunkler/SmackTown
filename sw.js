@@ -44,6 +44,7 @@ const ASSETS = [
   'js/net.js',
   'js/pvp.js',
   'js/presence.js',
+  'js/online-config.js',
   'js/game.js',
   'js/arenas.js',
   'js/arena-art.js',

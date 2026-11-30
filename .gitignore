@@ -3,3 +3,7 @@
 ################################################################################
 
 /.vs
+/spacetime/node_modules/
+/spacetime/module/node_modules/
+/spacetime/module/dist/
+/spacetime/dist/

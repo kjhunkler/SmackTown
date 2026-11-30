@@ -198,6 +198,9 @@
 .registration .color-grid { gap: 8px; }
 .registration .color-swatch { width: 36px; height: 36px; border-radius: 5px; }
 .registration .field-label { font-size: 14px; }
+.account-controls { display: grid; gap: 4px; align-items: start; }
+.account-controls .hint { margin: 0; overflow-wrap: anywhere; }
+.account-controls .hint:empty { display: none; }
 #screen-builder .builder-head,.modal-head {
   border-bottom: 2px solid #65516b; padding-bottom: 8px;
 }
